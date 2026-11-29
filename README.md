@@ -4,9 +4,18 @@
 
 ## Download
 
-- **Windows** — [скачать установщик veyww 0.21.3](https://github.com/veywrr/veyww/releases/download/v0.21.3/veyww-Windows-0.21.3-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
-- **Android** — [скачать APK veyww 0.21.3](https://github.com/veywrr/veyww/releases/download/v0.21.3/veyww-Android-0.21.3.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
+- **Windows** — [скачать установщик veyww 0.21.4](https://github.com/veywrr/veyww/releases/download/v0.21.4/veyww-Windows-0.21.4-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
+- **Android** — [скачать APK veyww 0.21.4](https://github.com/veywrr/veyww/releases/download/v0.21.4/veyww-Android-0.21.4.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
 - **Браузер и iPhone** — [открыть veyww.space](https://veyww.space/).
+
+## Что нового в veyww 0.21.4
+
+- Оверлей Windows снова показывает очередь, обложки и текст.
+- В настройках оверлея есть глобальные сочетания для паузы и переключения треков.
+- Улучшения запуска с сайта перенесены в приложения. Windows может подготовить ссылку до первого нажатия.
+- Добавлены запасные варианты загрузки обложек и поиска текста.
+
+[Файлы 0.21.4, контрольные суммы и официальный откат](https://github.com/veywrr/veyww/releases/tag/v0.21.4).
 
 ## Что нового в veyww 0.21.3
 
