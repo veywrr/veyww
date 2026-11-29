@@ -1,0 +1,60 @@
+name: Add verified Android 0.21.4 and rollback APK
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-0.21.4-android.yml]
+permissions:
+  contents: write
+concurrency: veyww-public-release
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: 8bad0a83d0d2b5b702346bf403a8061173ad701d
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the update and the in-place rollback and publish them
+        run: |
+          set -euo pipefail
+          mkdir release-files
+          cd release-files
+          base=https://veyww.space/assets/updates/0.21.4
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 8 "$base/ready-android.json" -o ready.json; then break; fi
+            sleep 10
+          done
+          test -s ready.json
+          gh release view v0.21.4 --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' | grep -Fx false
+          gh release download v0.21.4 --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, urllib.request
+
+          update = 'veyww-Android-0.21.4.apk'
+          rollback = 'veyww-Android-0.21.3-Rollback-for-0.21.4.apk'
+          ready = json.loads(pathlib.Path('ready.json').read_text())
+          assert ready['version'] == '0.21.4' and ready['sourceCommit'] == os.environ['SOURCE_COMMIT']
+          assert ready['rollbackSourceCommit'] == 'd3cdd96d83410a7db153f519d967d447716eca41'
+          assert ready['versionCode'] == 29
+          assert set(ready['files']) == {update, rollback}
+          sums = pathlib.Path('SHA256SUMS.txt')
+          output = [line for line in sums.read_text().splitlines() if not any(line.endswith('  ' + name) for name in {update, rollback})]
+          for name, meta in sorted(ready['files'].items()):
+              assert 0 < meta['size'] < 200_000_000
+              assert re.fullmatch('[0-9a-f]{64}', meta['sha256'])
+              digest = hashlib.sha256()
+              size = 0
+              with urllib.request.urlopen('https://veyww.space/assets/updates/0.21.4/' + name, timeout=100) as source, open(name, 'wb') as target:
+                  while chunk := source.read(1024 * 1024):
+                      size += len(chunk)
+                      assert size <= meta['size']
+                      digest.update(chunk)
+                      target.write(chunk)
+              assert size == meta['size'] and digest.hexdigest() == meta['sha256'], name
+              output.append(meta['sha256'] + '  ' + name)
+          sums.write_text('\n'.join(output) + '\n')
+          PY
+          gh release upload v0.21.4 veyww-Android-0.21.4.apk veyww-Android-0.21.3-Rollback-for-0.21.4.apk --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload v0.21.4 SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit v0.21.4 --repo "$GITHUB_REPOSITORY" --notes-file ../releases/0.21.4.md --latest
