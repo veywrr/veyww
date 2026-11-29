@@ -1,0 +1,64 @@
+name: Publish verified VEYWW 0.21.5 for Windows
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-0.21.5-windows.yml]
+permissions:
+  contents: write
+concurrency: veyww-public-release
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: 5856433a9bf7568929d607bc6084846747a62a11
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download, verify and publish the Windows update
+        run: |
+          set -euo pipefail
+          gh release view v0.21.4 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx veyww-Windows-0.21.4-Setup.exe
+          mkdir release-files
+          cd release-files
+          base=https://veyww.space/assets/updates/0.21.5
+          for attempt in $(seq 1 65); do
+            if curl -fsS --max-time 8 "$base/ready-windows.json" -o ready.json; then break; fi
+            sleep 10
+          done
+          test -s ready.json
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, urllib.request
+
+          win = 'veyww-Windows-0.21.5-Setup.exe'
+          expected = {win, win + '.blockmap', 'latest.yml'}
+          ready = json.loads(pathlib.Path('ready.json').read_text())
+          assert ready['version'] == '0.21.5' and ready['sourceCommit'] == os.environ['SOURCE_COMMIT']
+          assert set(ready['files']) == expected
+          for name, meta in ready['files'].items():
+              assert 0 < meta['size'] < 300_000_000
+              assert re.fullmatch('[0-9a-f]{64}', meta['sha256'])
+              digest = hashlib.sha256()
+              size = 0
+              with urllib.request.urlopen('https://veyww.space/assets/updates/0.21.5/' + name, timeout=100) as source, open(name, 'wb') as target:
+                  while chunk := source.read(1024 * 1024):
+                      size += len(chunk)
+                      assert size <= meta['size']
+                      digest.update(chunk)
+                      target.write(chunk)
+              assert size == meta['size'] and digest.hexdigest() == meta['sha256'], name
+          feed = pathlib.Path('latest.yml').read_text()
+          with open(win, 'rb') as package:
+              sha512 = base64.b64encode(hashlib.file_digest(package, 'sha512').digest()).decode()
+          hashes = re.findall(r'sha512:\s*(\S+)', feed)
+          assert re.search(r'^version: 0\.21\.5$', feed, re.M) and win in feed
+          assert hashes and all(value == sha512 for value in hashes)
+          pathlib.Path('SHA256SUMS.txt').write_text(''.join(meta['sha256'] + '  ' + name + '\n' for name, meta in sorted(ready['files'].items())))
+          PY
+          if gh release view v0.21.5 --repo "$GITHUB_REPOSITORY" --json isDraft > draft.json 2>/dev/null; then
+            jq -e '.isDraft' draft.json >/dev/null
+          else
+            gh release create v0.21.5 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'veyww 0.21.5 — обложка в оверлее' --notes-file ../releases/0.21.5.md
+          fi
+          gh release upload v0.21.5 veyww-Windows-0.21.5-Setup.exe veyww-Windows-0.21.5-Setup.exe.blockmap latest.yml SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit v0.21.5 --repo "$GITHUB_REPOSITORY" --draft=false --latest
