@@ -24,6 +24,7 @@ jobs:
           mkdir release-files
           cd release-files
           python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
           import base64, hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
 
           base = 'https://veyww.space/assets/updates/'
@@ -63,12 +64,17 @@ jobs:
               assert digest.hexdigest() == sha, name
               return sha
 
-          sums = {}
-          for name, metadata in files.items():
-              assert 0 < metadata['size'] < 300_000_000
-              sums[name] = pull('0.21.7', name, metadata['sha256'], metadata['size'])
+          def download(entry):
+              name, metadata = entry
+              assert 0 < metadata['size'] < 300_000_000, name
+              sha = pull('0.21.7', name, metadata['sha256'], metadata['size'])
+              print(f'Verified {name} ({metadata["size"]} bytes)', flush=True)
+              return name, sha
+
+          with ThreadPoolExecutor(max_workers=4) as executor:
+              sums = dict(executor.map(download, files.items()))
           yml = pathlib.Path('latest.yml').read_text()
-          assert re.search(r'^version: 0\.21\.4$', yml, re.M) and win in yml
+          assert re.search(r'^version: 0\.21\.7$', yml, re.M) and win in yml
           with open(win, 'rb') as installer:
               sha512 = base64.b64encode(hashlib.file_digest(installer, 'sha512').digest()).decode()
           hashes = re.findall(r'sha512:\s*(\S+)', yml)
