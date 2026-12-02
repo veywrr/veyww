@@ -5,14 +5,16 @@ on:
     paths: [.github/workflows/release-0.21.7.yml]
 permissions:
   contents: write
-concurrency: veyww-public-release
+concurrency:
+  group: veyww-public-release
+  cancel-in-progress: true
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
-      SOURCE_COMMIT: 3fde01ca99526373d60967e05a4ab68035e9c4
+      SOURCE_COMMIT: a13fde01ca99526373d60967e05a4ab68035e9c4
     steps:
       - uses: actions/checkout@v4
       - name: Validate installer checksums and publish the release
