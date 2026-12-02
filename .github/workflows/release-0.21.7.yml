@@ -1,0 +1,83 @@
+name: Publish verified VEYWW 0.21.7
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-0.21.7.yml]
+permissions:
+  contents: write
+concurrency: veyww-public-release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: 3fde01ca99526373d60967e05a4ab68035e9c4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate installer checksums and publish the release
+        run: |
+          set -euo pipefail
+          gh release view v0.21.6 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'veyww-Windows-0.21.6-Setup.exe'
+          mkdir release-files
+          cd release-files
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
+
+          base = 'https://veyww.space/assets/updates/'
+          win = 'veyww-Windows-0.21.7-Setup.exe'
+          rollback = 'veyww-Android-0.21.4-Rollback-for-0.21.7.apk'
+          expected = {win, win + '.blockmap', 'latest.yml', 'veyww-Android-0.21.7.apk'}
+          expected.add(rollback)
+          deadline = time.monotonic() + 1500
+          files = {}
+          for platform in ['windows', 'android']:
+              while True:
+                  try:
+                      with urllib.request.urlopen(base + '0.21.7/ready-' + platform + '.json', timeout=30) as response:
+                          manifest = json.load(response)
+                      break
+                  except urllib.error.URLError:
+                      if time.monotonic() > deadline:
+                          raise
+                      time.sleep(20)
+              assert manifest['version'] == '0.21.7'
+              assert manifest['sourceCommit'] == os.environ['SOURCE_COMMIT']
+              assert not files.keys() & manifest['files'].keys()
+              files.update(manifest['files'])
+          assert set(files) == expected
+
+          def pull(version, name, sha, size=None):
+              assert re.fullmatch('[0-9a-f]{64}', sha)
+              digest = hashlib.sha256()
+              count = 0
+              with urllib.request.urlopen(base + version + '/' + name, timeout=90) as response, open(name, 'wb') as output:
+                  while chunk := response.read(1024 * 1024):
+                      count += len(chunk)
+                      assert count <= (size if size is not None else 300_000_000), name
+                      output.write(chunk)
+                      digest.update(chunk)
+              assert count > 0 and (size is None or count == size), name
+              assert digest.hexdigest() == sha, name
+              return sha
+
+          sums = {}
+          for name, metadata in files.items():
+              assert 0 < metadata['size'] < 300_000_000
+              sums[name] = pull('0.21.7', name, metadata['sha256'], metadata['size'])
+          yml = pathlib.Path('latest.yml').read_text()
+          assert re.search(r'^version: 0\.21\.4$', yml, re.M) and win in yml
+          with open(win, 'rb') as installer:
+              sha512 = base64.b64encode(hashlib.file_digest(installer, 'sha512').digest()).decode()
+          hashes = re.findall(r'sha512:\s*(\S+)', yml)
+          assert hashes and all(value == sha512 for value in hashes)
+          pathlib.Path('SHA256SUMS.txt').write_text(''.join(sha + '  ' + name + '\n' for name, sha in sorted(sums.items())))
+          PY
+          if gh release view v0.21.7 --repo "$GITHUB_REPOSITORY" --json isDraft > draft.json 2>/dev/null; then
+            jq -e '.isDraft' draft.json >/dev/null
+          else
+            gh release create v0.21.7 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'veyww 0.21.7 — импорт плейлистов и фоны' --notes-file ../releases/0.21.7.md
+          fi
+          gh release upload v0.21.7 veyww-Windows-0.21.7-Setup.exe veyww-Windows-0.21.7-Setup.exe.blockmap veyww-Android-0.21.7.apk veyww-Android-0.21.4-Rollback-for-0.21.7.apk latest.yml SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit v0.21.7 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
