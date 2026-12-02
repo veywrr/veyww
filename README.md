@@ -4,9 +4,17 @@
 
 ## Download
 
-- **Windows** — [скачать установщик veyww 0.21.6](https://github.com/veywrr/veyww/releases/download/v0.21.6/veyww-Windows-0.21.6-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
-- **Android** — [скачать APK veyww 0.21.4](https://github.com/veywrr/veyww/releases/download/v0.21.4/veyww-Android-0.21.4.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
+- **Windows** — [скачать установщик veyww 0.21.7](https://github.com/veywrr/veyww/releases/download/v0.21.7/veyww-Windows-0.21.7-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
+- **Android** — [скачать APK veyww 0.21.7](https://github.com/veywrr/veyww/releases/download/v0.21.7/veyww-Android-0.21.7.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
 - **Браузер и iPhone** — [открыть veyww.space](https://veyww.space/).
+
+## Что нового в veyww 0.21.7
+
+- Импорт публичных плейлистов из SoundCloud, YouTube Music и Apple Music.
+- GIF и видео до 40 МБ как фон своей темы.
+- При выборе готовой темы сразу применяется её фон.
+
+[Файлы релиза, контрольные суммы и откат](https://github.com/veywrr/veyww/releases/tag/v0.21.7).
 
 ## Исправление обложки оверлея в Windows 0.21.6
 
