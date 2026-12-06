@@ -1,0 +1,91 @@
+name: Publish verified veyww 0.22.0
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-0.22.0.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: veyww-public-release
+  cancel-in-progress: true
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_COMMIT: veyww-0.22-final
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate installer checksums and publish the release
+        run: |
+          set -euo pipefail
+          gh release view v0.21.8 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'veyww-Windows-0.21.8-Setup.exe'
+          mkdir release-files
+          cd release-files
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import base64, hashlib, json, os, pathlib, re, time, urllib.error, urllib.request
+
+          base = 'https://veyww.space/assets/updates/'
+          win = 'veyww-Windows-0.22.0-Setup.exe'
+          rollback = 'veyww-Android-0.21.8-Rollback-for-0.22.0.apk'
+          expected = {win, win + '.blockmap', 'latest.yml', 'veyww-Android-0.22.0.apk'}
+          expected.add(rollback)
+          deadline = time.monotonic() + 1500
+          files = {}
+          for platform in ['windows', 'android']:
+              while True:
+                  try:
+                      with urllib.request.urlopen(base + '0.22.0/ready-' + platform + '.json', timeout=30) as response:
+                          manifest = json.load(response)
+                      break
+                  except urllib.error.URLError:
+                      if time.monotonic() > deadline:
+                          raise
+                      time.sleep(20)
+              assert manifest['version'] == '0.22.0'
+              assert manifest['sourceCommit'] == os.environ['SOURCE_COMMIT']
+              assert not files.keys() & manifest['files'].keys()
+              files.update(manifest['files'])
+          assert set(files) == expected
+
+          def pull(version, name, sha, size=None):
+              assert re.fullmatch('[0-9a-f]{64}', sha)
+              digest = hashlib.sha256()
+              count = 0
+              with urllib.request.urlopen(base + version + '/' + name, timeout=90) as response, open(name, 'wb') as output:
+                  while chunk := response.read(1024 * 1024):
+                      count += len(chunk)
+                      assert count <= (size if size is not None else 300_000_000), name
+                      output.write(chunk)
+                      digest.update(chunk)
+              assert count > 0 and (size is None or count == size), name
+              assert digest.hexdigest() == sha, name
+              return sha
+
+          def download(entry):
+              name, metadata = entry
+              assert 0 < metadata['size'] < 300_000_000, name
+              sha = pull('0.22.0', name, metadata['sha256'], metadata['size'])
+              print(f'Verified {name} ({metadata["size"]} bytes)', flush=True)
+              return name, sha
+
+          with ThreadPoolExecutor(max_workers=4) as executor:
+              sums = dict(executor.map(download, files.items()))
+          yml = pathlib.Path('latest.yml').read_text()
+          assert re.search(r'^version: 0\.22\.0$', yml, re.M) and win in yml
+          with open(win, 'rb') as installer:
+              sha512 = base64.b64encode(hashlib.file_digest(installer, 'sha512').digest()).decode()
+          hashes = re.findall(r'sha512:\s*(\S+)', yml)
+          assert hashes and all(value == sha512 for value in hashes)
+          pathlib.Path('SHA256SUMS.txt').write_text(''.join(sha + '  ' + name + '\n' for name, sha in sorted(sums.items())))
+          PY
+          if gh release view v0.22.0 --repo "$GITHUB_REPOSITORY" --json isDraft > draft.json 2>/dev/null; then
+            jq -e '.isDraft' draft.json >/dev/null
+          else
+            gh release create v0.22.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'veyww 0.22 — профили, плейлисты и темы' --notes-file ../releases/0.22.0.md
+          fi
+          gh release upload v0.22.0 veyww-Windows-0.22.0-Setup.exe veyww-Windows-0.22.0-Setup.exe.blockmap veyww-Android-0.22.0.apk veyww-Android-0.21.8-Rollback-for-0.22.0.apk latest.yml SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit v0.22.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
