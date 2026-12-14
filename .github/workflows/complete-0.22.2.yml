@@ -1,0 +1,43 @@
+name: Complete veyww 0.22.2 release
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/complete-0.22.2.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: veyww-public-release
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the Android APK and complete the release
+        run: |
+          set -euo pipefail
+          base=https://veyww.space/assets/updates/0.22.2
+          apk=veyww-Android-0.22.2.apk
+          curl --retry 20 --retry-all-errors --retry-delay 15 --max-time 30 -fsS "$base/ready-android.json" -o android.json
+          curl --retry 2 --max-time 180 -fsS "$base/$apk" -o "$apk"
+          python3 - "$apk" <<'PY'
+          import hashlib, json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          metadata = json.loads(pathlib.Path('android.json').read_text())
+          assert metadata['version'] == '0.22.2'
+          asset = metadata['files'][path.name]
+          assert asset['size'] == path.stat().st_size
+          with path.open('rb') as file:
+              sha = hashlib.file_digest(file, 'sha256').hexdigest()
+          assert sha == asset['sha256']
+          pathlib.Path('android.sum').write_text(f'{sha}  {path.name}\n')
+          PY
+          gh release download v0.22.2 --pattern SHA256SUMS.txt
+          cat android.sum >> SHA256SUMS.txt
+          gh release upload v0.22.2 "$apk"
+          gh release upload v0.22.2 SHA256SUMS.txt --clobber
+          gh release edit v0.22.2 --title 'veyww 0.22.2 — Windows и Android' --notes-file releases/0.22.2-complete.md --latest
+
