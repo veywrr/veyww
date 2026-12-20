@@ -4,8 +4,8 @@
 
 ## Download
 
-- **Windows** — [скачать установщик veyww 0.22.0](https://github.com/veywrr/veyww/releases/download/v0.22.0/veyww-Windows-0.22.0-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
-- **Android** — [скачать APK veyww 0.22.0](https://github.com/veywrr/veyww/releases/download/v0.22.0/veyww-Android-0.22.0.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
+- **Windows** — [скачать установщик veyww 0.22.3](https://github.com/veywrr/veyww/releases/download/v0.22.3/veyww-Windows-0.22.3-Setup.exe). В версиях 0.20.6 и новее открой приложение заново и подтверди обновление.
+- **Android** — [скачать APK veyww 0.22.2](https://github.com/veywrr/veyww/releases/download/v0.22.2/veyww-Android-0.22.2.apk). Установи поверх прежней версии, чтобы сохранить данные. Подпись приложения сохранена.
 - **Браузер и iPhone** — [открыть veyww.space](https://veyww.space/).
 
 ## Что нового в veyww 0.22
